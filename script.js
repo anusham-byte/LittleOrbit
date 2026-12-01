@@ -25,6 +25,42 @@ const typographyOptions = {
 const typographySelects = document.querySelectorAll("[data-font-setting]");
 const registeredAccountsStorageKey = "registeredAccounts";
 const testAccountCleanupStorageKey = "littleOrbitTestAccountCleanupV1";
+const authSessionStorageKey = "littleOrbitAuthSession";
+const authSessionMaxIdleMs = 14 * 24 * 60 * 60 * 1000;
+const authSessionWriteIntervalMs = 60 * 1000;
+let authSessionLastActivityAt = 0;
+let authSessionLastPersistedAt = 0;
+
+function persistAuthSession(user, activityAt = Date.now()) {
+  authSessionLastActivityAt = activityAt;
+  authSessionLastPersistedAt = activityAt;
+  try {
+    localStorage.setItem(authSessionStorageKey, JSON.stringify({
+      username: user.username,
+      lastActivityAt: activityAt,
+    }));
+    return true;
+  } catch (error) {
+    console.error("Unable to persist the Little Orbit sign-in session.", error);
+    return false;
+  }
+}
+
+function clearAuthSession() {
+  authSessionLastActivityAt = 0;
+  authSessionLastPersistedAt = 0;
+  try {
+    localStorage.removeItem(authSessionStorageKey);
+  } catch (error) {
+    console.error("Unable to clear the saved Little Orbit sign-in session.", error);
+  }
+  try {
+    sessionStorage.removeItem("isLoggedIn");
+    sessionStorage.removeItem("currentUsername");
+  } catch (error) {
+    console.error("Unable to clear the current Little Orbit sign-in session.", error);
+  }
+}
 
 function accountStorageKey(username) {
   return `littleOrbitAccount:${String(username || "").trim()}`;
@@ -687,6 +723,7 @@ function saveActiveUser() {
   document.querySelector("#workspace-avatar").alt = `${activeUser.username}'s profile picture`;
   document.querySelector("#workspace-username").textContent = activeUser.username;
   document.querySelector("#workspace-welcome-name").textContent = activeUser.username;
+  persistAuthSession(activeUser);
   sessionStorage.setItem("currentUsername", activeUser.username);
   renderAccountPanel();
   return true;
@@ -933,8 +970,7 @@ function deleteActiveAccount() {
     localStorage.removeItem(`${personalRoutineStorageKey}:${identity.toLowerCase()}:streak`);
     localStorage.removeItem(`${personalRoutineStorageKey}:${identity.toLowerCase()}:garden`);
     localStorage.removeItem(orbitTasksStorageKey);
-    sessionStorage.removeItem("isLoggedIn");
-    sessionStorage.removeItem("currentUsername");
+    clearAuthSession();
   } catch (error) {
     console.error("Unable to delete the Little Orbit account from this browser.", error);
     window.alert("This account could not be deleted from browser storage.");
@@ -1061,7 +1097,7 @@ function renderEmotionDashboard() {
   }
 }
 
-function enterWorkspace(user, { restoreSession = false } = {}) {
+function enterWorkspace(user, { startAtHome = false } = {}) {
   if (!document.body.classList.contains("workspace-active")) {
     marketingTheme = document.documentElement.dataset.theme || "mint-chocolate";
   }
@@ -1083,13 +1119,15 @@ function enterWorkspace(user, { restoreSession = false } = {}) {
   }
   document.body.classList.add("workspace-active");
   let restoredWorkspacePage = "home";
-  try {
-    const storedWorkspacePage = sessionStorage.getItem(workspacePageStorageKey);
-    if (storedWorkspacePage && workspacePages[storedWorkspacePage]) {
-      restoredWorkspacePage = storedWorkspacePage;
+  if (!startAtHome) {
+    try {
+      const storedWorkspacePage = sessionStorage.getItem(workspacePageStorageKey);
+      if (storedWorkspacePage && workspacePages[storedWorkspacePage]) {
+        restoredWorkspacePage = storedWorkspacePage;
+      }
+    } catch (error) {
+      console.error("Unable to restore the last Little Orbit workspace page.", error);
     }
-  } catch (error) {
-    console.error("Unable to restore the last Little Orbit workspace page.", error);
   }
   setWorkspacePage(restoredWorkspacePage);
   if (restoredWorkspacePage === "journal-entry") {
@@ -1125,14 +1163,15 @@ function enterWorkspace(user, { restoreSession = false } = {}) {
       plannerSubjectSelect.append(new Option(subject, subject));
     });
   }
-  if (!restoreSession) {
-    try {
-      sessionStorage.setItem("isLoggedIn", "true");
-      sessionStorage.setItem("currentUsername", user.username);
-    } catch (error) {
-      workspaceStatus.textContent = "You’re signed in for this visit, but this browser couldn’t keep your session after closing the tab.";
-      console.error("Unable to save Little Orbit session state.", error);
-    }
+  const sessionPersisted = persistAuthSession(user);
+  try {
+    sessionStorage.setItem("isLoggedIn", "true");
+    sessionStorage.setItem("currentUsername", user.username);
+  } catch (error) {
+    console.error("Unable to save the current Little Orbit session state.", error);
+  }
+  if (!sessionPersisted) {
+    workspaceStatus.textContent = "You’re signed in for this visit, but this browser couldn’t save your sign-in for future visits.";
   }
   if (authDialog.open) authDialog.close();
   renderEmotionDashboard();
@@ -6350,14 +6389,14 @@ loginForm.addEventListener("submit", (event) => {
       setAuthMessage(loginMessage, "That username and password don’t match an account saved in this browser.", "error");
       return;
     }
-    enterWorkspace(user);
+    enterWorkspace(user, { startAtHome: true });
   } catch (error) {
     setAuthMessage(loginMessage, "We couldn’t read your saved account in this browser.", "error");
     console.error("Unable to read Little Orbit account from localStorage.", error);
   }
 });
 
-function logOut() {
+function logOut({ showLoginDialog = true } = {}) {
   hideEmotionCheckin();
   activeUser = null;
   workspaceShell.hidden = true;
@@ -6368,9 +6407,8 @@ function logOut() {
   document.body.classList.remove("emotion-checkin-open");
   document.querySelector(".skip-link").href = "#main";
   applyTheme(marketingTheme);
+  clearAuthSession();
   try {
-    sessionStorage.removeItem("isLoggedIn");
-    sessionStorage.removeItem("currentUsername");
     sessionStorage.removeItem(workspacePageStorageKey);
     sessionStorage.removeItem(journalStateStorageKey);
   } catch (error) {
@@ -6379,12 +6417,37 @@ function logOut() {
   loginForm.reset();
   setAuthMessage(loginMessage, "");
   showAuthView("login");
-  authDialog.showModal();
-  loginForm.elements.username.focus();
+  if (showLoginDialog) {
+    authDialog.showModal();
+    loginForm.elements.username.focus();
+  } else if (authDialog.open) {
+    authDialog.close();
+  }
 }
 
 document.querySelector("#logout-button").addEventListener("click", logOut);
 document.querySelector("#workspace-logout").addEventListener("click", logOut);
+
+function recordAuthActivity() {
+  if (!activeUser) return;
+  const now = Date.now();
+  if (authSessionLastActivityAt && now - authSessionLastActivityAt >= authSessionMaxIdleMs) {
+    logOut({ showLoginDialog: false });
+    return;
+  }
+  authSessionLastActivityAt = now;
+  if (now - authSessionLastPersistedAt >= authSessionWriteIntervalMs) {
+    persistAuthSession(activeUser, now);
+  }
+}
+
+["pointerdown", "keydown", "touchstart", "wheel"].forEach((eventName) => {
+  document.addEventListener(eventName, recordAuthActivity, { passive: true });
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) recordAuthActivity();
+});
+window.addEventListener("focus", recordAuthActivity);
 
 document.querySelectorAll(".emotion-option").forEach((option) => {
   option.addEventListener("click", () => {
@@ -6451,19 +6514,45 @@ document.addEventListener("keydown", (event) => {
 });
 
 function restoreWorkspaceSession() {
-  let isLoggedIn = false;
-  let username = "";
   try {
-    isLoggedIn = sessionStorage.getItem("isLoggedIn") === "true";
-    username = sessionStorage.getItem("currentUsername") || "";
-    if (!isLoggedIn || !username) return;
-    const user = findRegisteredAccount(username);
-    if (!user || user.username !== username) {
-      sessionStorage.removeItem("isLoggedIn");
-      sessionStorage.removeItem("currentUsername");
+    const storedSession = localStorage.getItem(authSessionStorageKey);
+    let authSession = null;
+    if (storedSession !== null) {
+      try {
+        authSession = JSON.parse(storedSession);
+      } catch (error) {
+        clearAuthSession();
+        console.error("Unable to parse the saved Little Orbit sign-in session.", error);
+        return;
+      }
+    } else if (sessionStorage.getItem("isLoggedIn") === "true") {
+      authSession = {
+        username: sessionStorage.getItem("currentUsername") || "",
+        lastActivityAt: Date.now(),
+      };
+    } else {
       return;
     }
-    enterWorkspace(user, { restoreSession: true });
+
+    const now = Date.now();
+    if (
+      !authSession
+      || typeof authSession.username !== "string"
+      || !authSession.username
+      || !Number.isFinite(authSession.lastActivityAt)
+      || authSession.lastActivityAt > now
+      || now - authSession.lastActivityAt >= authSessionMaxIdleMs
+    ) {
+      clearAuthSession();
+      return;
+    }
+
+    const user = findRegisteredAccount(authSession.username);
+    if (!user || user.username !== authSession.username) {
+      clearAuthSession();
+      return;
+    }
+    enterWorkspace(user, { startAtHome: true });
   } catch (error) {
     console.error("Unable to restore Little Orbit session.", error);
     workspaceStatus.textContent = "Your saved session couldn’t be restored in this browser. Please log in again.";
