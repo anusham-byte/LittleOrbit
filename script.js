@@ -1393,15 +1393,16 @@ function resizeAsmrCanvas() {
 }
 
 const slimeContext = asmrCanvas?.getContext("2d");
-const slimePointCount = 24;
+const slimePointCount = 72;
 const slimePoints = [];
 let slimeBaseRadius = 0;
 let slimeModeActive = false;
 let slimeAnimationFrame = 0;
+let slimeLastFrame = 0;
 let slimeAudio = null;
 let slimeAudioUnavailable = false;
 let slimeLastSoundAt = Number.NEGATIVE_INFINITY;
-const slimePointer = { down: false, lastX: null, lastY: null };
+const slimePointer = { down: false, inside: false, x: null, y: null };
 
 function clampSlimeValue(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
@@ -1478,71 +1479,69 @@ function drawSlimeBlob() {
   syncSlimeRestingPoints(radius);
   slimeContext.clearRect(0, 0, width, height);
 
-  traceSlimeShape(slimeContext, centerX, centerY);
-  const bodyGradient = slimeContext.createRadialGradient(
-    centerX - radius * 0.36,
-    centerY - radius * 0.48,
-    radius * 0.04,
-    centerX,
-    centerY + radius * 0.08,
-    radius * 1.2,
+  const massOffset = slimePoints.reduce(
+    (total, point) => {
+      total.x += point.offsetX / slimePoints.length;
+      total.y += point.offsetY / slimePoints.length;
+      return total;
+    },
+    { x: 0, y: 0 },
   );
-  bodyGradient.addColorStop(0, "#FFF8FF");
-  bodyGradient.addColorStop(0.16, "#E9D4FF");
-  bodyGradient.addColorStop(0.42, "#C99BFF");
-  bodyGradient.addColorStop(0.7, "#A66AE6");
-  bodyGradient.addColorStop(0.91, "#7946B2");
-  bodyGradient.addColorStop(1, "#4D286F");
-  slimeContext.fillStyle = bodyGradient;
-  slimeContext.fill();
+  const massCenterX = centerX + massOffset.x;
+  const massCenterY = centerY + massOffset.y;
 
   traceSlimeShape(slimeContext, centerX, centerY);
-  const lowerRim = slimeContext.createRadialGradient(
-    centerX - radius * 0.08,
-    centerY - radius * 0.28,
-    radius * 0.36,
-    centerX,
-    centerY + radius * 0.16,
-    radius * 1.12,
+  const bodyGradient = slimeContext.createRadialGradient(
+    massCenterX - radius * 0.38,
+    massCenterY - radius * 0.48,
+    radius * 0.04,
+    massCenterX,
+    massCenterY + radius * 0.08,
+    radius * 1.08,
   );
-  lowerRim.addColorStop(0, "rgba(255, 255, 255, 0)");
-  lowerRim.addColorStop(0.55, "rgba(92, 48, 132, 0)");
-  lowerRim.addColorStop(0.84, "rgba(70, 32, 111, 0.2)");
-  lowerRim.addColorStop(1, "rgba(42, 18, 68, 0.58)");
-  slimeContext.fillStyle = lowerRim;
+  bodyGradient.addColorStop(0, "#F8F1FF");
+  bodyGradient.addColorStop(0.16, "#EEE4FA");
+  bodyGradient.addColorStop(0.4, "#DCCCF0");
+  bodyGradient.addColorStop(0.68, "#C9B6E3");
+  bodyGradient.addColorStop(0.9, "#B49FCF");
+  bodyGradient.addColorStop(1, "#A18ABF");
+  slimeContext.fillStyle = bodyGradient;
   slimeContext.fill();
 
   slimeContext.save();
   traceSlimeShape(slimeContext, centerX, centerY);
   slimeContext.clip();
+
+  const shineShiftX = clampSlimeValue(massOffset.x * 0.7, -radius * 0.1, radius * 0.1);
+  const shineShiftY = clampSlimeValue(massOffset.y * 0.7, -radius * 0.1, radius * 0.1);
   slimeContext.beginPath();
-  slimeContext.moveTo(centerX - radius * 0.66, centerY - radius * 0.12);
+  slimeContext.moveTo(centerX - radius * 0.66 + shineShiftX, centerY - radius * 0.12 + shineShiftY);
   slimeContext.quadraticCurveTo(
-    centerX - radius * 0.56,
-    centerY - radius * 0.68,
-    centerX - radius * 0.08,
-    centerY - radius * 0.76,
+    centerX - radius * 0.56 + shineShiftX,
+    centerY - radius * 0.68 + shineShiftY,
+    centerX - radius * 0.08 + shineShiftX,
+    centerY - radius * 0.76 + shineShiftY,
   );
   slimeContext.quadraticCurveTo(
-    centerX - radius * 0.42,
-    centerY - radius * 0.72,
-    centerX - radius * 0.45,
-    centerY - radius * 0.32,
+    centerX - radius * 0.42 + shineShiftX,
+    centerY - radius * 0.72 + shineShiftY,
+    centerX - radius * 0.45 + shineShiftX,
+    centerY - radius * 0.32 + shineShiftY,
   );
   slimeContext.lineCap = "round";
-  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.42)";
-  slimeContext.lineWidth = radius * 0.075;
+  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.3)";
+  slimeContext.lineWidth = radius * 0.065;
   slimeContext.stroke();
-  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.96)";
-  slimeContext.lineWidth = radius * 0.027;
+  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.82)";
+  slimeContext.lineWidth = radius * 0.023;
   slimeContext.stroke();
 
   const glint = slimeContext.createRadialGradient(
-    centerX - radius * 0.43,
-    centerY - radius * 0.48,
+    centerX - radius * 0.43 + shineShiftX,
+    centerY - radius * 0.48 + shineShiftY,
     1,
-    centerX - radius * 0.43,
-    centerY - radius * 0.48,
+    centerX - radius * 0.43 + shineShiftX,
+    centerY - radius * 0.48 + shineShiftY,
     radius * 0.15,
   );
   glint.addColorStop(0, "rgba(255, 255, 255, 0.72)");
@@ -1550,8 +1549,8 @@ function drawSlimeBlob() {
   slimeContext.fillStyle = glint;
   slimeContext.beginPath();
   slimeContext.ellipse(
-    centerX - radius * 0.43,
-    centerY - radius * 0.48,
+    centerX - radius * 0.43 + shineShiftX,
+    centerY - radius * 0.48 + shineShiftY,
     radius * 0.15,
     radius * 0.09,
     -0.55,
@@ -1586,40 +1585,6 @@ function playSlimeSquish() {
   });
 }
 
-function applySlimePointerImpulse(x, y, movement, isPress = false) {
-  const { centerX, centerY, radius } = getSlimeCanvasMetrics();
-  if (!radius) return false;
-  const velocityLevel = clampSlimeValue(Number(window.currentVelocity) || 0, 0, 100) / 100;
-  const speedScale = 0.35 + velocityLevel * 1.65;
-  const interactionRadius = radius * 0.78;
-  let touchedBlob = false;
-
-  slimePoints.forEach((point) => {
-    const pointX = centerX + point.restX + point.offsetX;
-    const pointY = centerY + point.restY + point.offsetY;
-    const deltaX = x - pointX;
-    const deltaY = y - pointY;
-    const distance = Math.hypot(deltaX, deltaY);
-    if (distance >= interactionRadius) return;
-
-    touchedBlob = true;
-    const influence = 1 - distance / interactionRadius;
-    const direction = isPress ? 1 : -1;
-    const impulse = Math.min(Math.max(movement, 6), 24) * influence * speedScale;
-    const normalX = distance ? deltaX / distance : Math.cos(point.angle);
-    const normalY = distance ? deltaY / distance : Math.sin(point.angle);
-    point.velocityX += normalX * impulse * direction;
-    point.velocityY += normalY * impulse * direction;
-    point.velocityX += (slimePointer.lastX === null ? 0 : (x - slimePointer.lastX) * 0.035)
-      * influence * speedScale;
-    point.velocityY += (slimePointer.lastY === null ? 0 : (y - slimePointer.lastY) * 0.035)
-      * influence * speedScale;
-  });
-
-  if (touchedBlob) playSlimeSquish();
-  return touchedBlob;
-}
-
 function getSlimePointerPosition(event) {
   const bounds = asmrCanvas.getBoundingClientRect();
   return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
@@ -1627,49 +1592,104 @@ function getSlimePointerPosition(event) {
 
 function handleSlimePointerMove(event) {
   const { x, y } = getSlimePointerPosition(event);
-  if (slimePointer.lastX !== null && slimePointer.lastY !== null) {
-    const movement = Math.hypot(x - slimePointer.lastX, y - slimePointer.lastY);
-    if (movement > 0.15) applySlimePointerImpulse(x, y, movement, slimePointer.down);
-  }
-  slimePointer.lastX = x;
-  slimePointer.lastY = y;
+  const moved = slimePointer.x === null || Math.hypot(x - slimePointer.x, y - slimePointer.y) > 0.15;
+  slimePointer.x = x;
+  slimePointer.y = y;
+  slimePointer.inside = true;
+  const { centerX, centerY, radius } = getSlimeCanvasMetrics();
+  if (moved && Math.hypot(x - centerX, y - centerY) < radius * 1.3) playSlimeSquish();
 }
 
 function handleSlimePointerDown(event) {
   event.preventDefault();
   slimePointer.down = true;
   const { x, y } = getSlimePointerPosition(event);
-  slimePointer.lastX = x;
-  slimePointer.lastY = y;
-  applySlimePointerImpulse(x, y, 8, true);
+  slimePointer.x = x;
+  slimePointer.y = y;
+  slimePointer.inside = true;
+  const { centerX, centerY, radius } = getSlimeCanvasMetrics();
+  if (Math.hypot(x - centerX, y - centerY) < radius * 1.3) playSlimeSquish();
   asmrCanvas.setPointerCapture?.(event.pointerId);
 }
 
 function handleSlimePointerUp(event) {
   slimePointer.down = false;
-  slimePointer.lastX = null;
-  slimePointer.lastY = null;
+  if (event.pointerType !== "mouse") {
+    slimePointer.inside = false;
+    slimePointer.x = null;
+    slimePointer.y = null;
+  }
   if (asmrCanvas.hasPointerCapture?.(event.pointerId)) {
     asmrCanvas.releasePointerCapture(event.pointerId);
   }
 }
 
-function animateSlimeBlob() {
+function handleSlimePointerLeave() {
+  if (slimePointer.down) return;
+  slimePointer.inside = false;
+  slimePointer.x = null;
+  slimePointer.y = null;
+}
+
+function animateSlimeBlob(now) {
   slimeAnimationFrame = 0;
   if (!slimeModeActive) return;
-  const { width, height, radius } = getSlimeCanvasMetrics();
+  const { width, height, centerX, centerY, radius } = getSlimeCanvasMetrics();
   if (width && height && radius) {
     syncSlimeRestingPoints(radius);
     const velocityLevel = clampSlimeValue(Number(window.currentVelocity) || 0, 0, 100) / 100;
-    const springScale = 0.45 + velocityLevel * 1.1;
-    const wobbleSpeed = 0.35 + velocityLevel * 1.65;
+    const tension = 12 + velocityLevel * 22;
+    const damping = 5 + velocityLevel * 5;
+    const pokeForce = radius * (5 + velocityLevel * 3);
+    const elapsed = slimeLastFrame
+      ? Math.min((now - slimeLastFrame) / 1000, 0.025)
+      : 1 / 60;
+    slimeLastFrame = now;
     slimePoints.forEach((point) => {
-      point.velocityX += -point.offsetX * 0.025 * springScale;
-      point.velocityY += -point.offsetY * 0.025 * springScale;
-      point.velocityX *= 0.88;
-      point.velocityY *= 0.88;
-      point.offsetX = clampSlimeValue(point.offsetX + point.velocityX * wobbleSpeed, -radius * 0.32, radius * 0.32);
-      point.offsetY = clampSlimeValue(point.offsetY + point.velocityY * wobbleSpeed, -radius * 0.32, radius * 0.32);
+      const normalX = Math.cos(point.angle);
+      const normalY = Math.sin(point.angle);
+      const tangentX = -normalY;
+      const tangentY = normalX;
+      let radialOffset = point.offsetX * normalX + point.offsetY * normalY;
+      let tangentOffset = point.offsetX * tangentX + point.offsetY * tangentY;
+      let radialVelocity = point.velocityX * normalX + point.velocityY * normalY;
+      let tangentVelocity = point.velocityX * tangentX + point.velocityY * tangentY;
+
+      let influence = 0;
+      if (slimePointer.inside && slimePointer.x !== null && slimePointer.y !== null) {
+        const pointX = centerX + point.restX + point.offsetX;
+        const pointY = centerY + point.restY + point.offsetY;
+        const distance = Math.hypot(slimePointer.x - pointX, slimePointer.y - pointY);
+        const reach = radius * 1.28;
+        const proximity = clampSlimeValue(1 - distance / reach, 0, 1);
+        influence = proximity * proximity * (3 - 2 * proximity);
+      }
+
+      radialVelocity += (
+        -radialOffset * tension
+        - radialVelocity * damping
+        - pokeForce * influence
+      ) * elapsed;
+      tangentVelocity += (
+        -tangentOffset * tension * 0.8
+        - tangentVelocity * damping
+      ) * elapsed;
+      radialOffset += radialVelocity * elapsed;
+      tangentOffset += tangentVelocity * elapsed;
+
+      const safeTangentOffset = clampSlimeValue(tangentOffset, -radius * 0.12, radius * 0.12);
+      const restingDistance = Math.hypot(point.restX, point.restY);
+      const maxRadialOffset = Math.sqrt(Math.max(
+        0,
+        restingDistance * restingDistance - safeTangentOffset * safeTangentOffset,
+      )) - restingDistance;
+      const safeRadialOffset = clampSlimeValue(radialOffset, -radius * 0.28, maxRadialOffset);
+      if (safeRadialOffset !== radialOffset) radialVelocity = 0;
+      if (safeTangentOffset !== tangentOffset) tangentVelocity = 0;
+      point.offsetX = normalX * safeRadialOffset + tangentX * safeTangentOffset;
+      point.offsetY = normalY * safeRadialOffset + tangentY * safeTangentOffset;
+      point.velocityX = normalX * radialVelocity + tangentX * tangentVelocity;
+      point.velocityY = normalY * radialVelocity + tangentY * tangentVelocity;
     });
     drawSlimeBlob();
   }
@@ -1688,6 +1708,7 @@ function startSlimeMode() {
   const { radius } = getSlimeCanvasMetrics();
   syncSlimeRestingPoints(radius);
   slimeModeActive = true;
+  slimeLastFrame = 0;
   if (slimeAudio) {
     const volume = Number(window.currentVolume);
     slimeAudio.volume = clampSlimeValue(Number.isFinite(volume) ? volume : 0, 0, 100) / 100;
@@ -1695,6 +1716,7 @@ function startSlimeMode() {
   asmrCanvas.addEventListener("pointermove", handleSlimePointerMove);
   asmrCanvas.addEventListener("pointerdown", handleSlimePointerDown);
   asmrCanvas.addEventListener("pointerup", handleSlimePointerUp);
+  asmrCanvas.addEventListener("pointerleave", handleSlimePointerLeave);
   asmrCanvas.addEventListener("pointercancel", handleSlimePointerUp);
   asmrCanvas.addEventListener("lostpointercapture", handleSlimePointerUp);
   slimeAnimationFrame = window.requestAnimationFrame(animateSlimeBlob);
@@ -1710,11 +1732,14 @@ function stopSlimeMode() {
   asmrCanvas.removeEventListener("pointermove", handleSlimePointerMove);
   asmrCanvas.removeEventListener("pointerdown", handleSlimePointerDown);
   asmrCanvas.removeEventListener("pointerup", handleSlimePointerUp);
+  asmrCanvas.removeEventListener("pointerleave", handleSlimePointerLeave);
   asmrCanvas.removeEventListener("pointercancel", handleSlimePointerUp);
   asmrCanvas.removeEventListener("lostpointercapture", handleSlimePointerUp);
   slimePointer.down = false;
-  slimePointer.lastX = null;
-  slimePointer.lastY = null;
+  slimePointer.inside = false;
+  slimePointer.x = null;
+  slimePointer.y = null;
+  slimeLastFrame = 0;
   slimePoints.forEach((point) => {
     point.offsetX = 0;
     point.offsetY = 0;
@@ -1752,13 +1777,7 @@ const needohCubeState = {
 };
 
 function getNeedohPalette() {
-  const palettes = {
-    "mint-chocolate": { top: "#E8FFF8", front: "#9BDFD0", side: "#59B5A3", edge: "#398A7D" },
-    "dark-academia": { top: "#FFF2D8", front: "#D8B68D", side: "#A17A58", edge: "#72513F" },
-    "tulip-pastel": { top: "#FFF5FA", front: "#F1BCD0", side: "#C87999", edge: "#A25276" },
-    "retro-fun": { top: "#FFF5CF", front: "#F0B078", side: "#CC7047", edge: "#984D31" },
-  };
-  return palettes[document.documentElement.dataset.theme] || palettes["mint-chocolate"];
+  return { top: "#E8FFF8", front: "#9BDFD0", side: "#59B5A3", edge: "#398A7D" };
 }
 
 function getNeedohGeometry() {

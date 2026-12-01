@@ -9722,6 +9722,10 @@ p {
   background: var(--color-container);
 }
 
+[data-theme="dark-academia"] #workspace-shell .asmr-canvas-workspace {
+  background: #FFF2D8;
+}
+
 #asmrCanvas {
   display: block;
   width: 100%;
