@@ -1478,24 +1478,6 @@ function drawSlimeBlob() {
   syncSlimeRestingPoints(radius);
   slimeContext.clearRect(0, 0, width, height);
 
-  const wobble = slimePoints.reduce(
-    (total, point) => total + Math.hypot(point.offsetX, point.offsetY),
-    0,
-  ) / slimePoints.length;
-  const shadowStretch = clampSlimeValue(wobble / radius, 0, 0.25);
-  slimeContext.save();
-  slimeContext.translate(centerX, centerY + radius * 0.72);
-  slimeContext.scale(1 + shadowStretch * 0.7, 0.32);
-  const shadow = slimeContext.createRadialGradient(0, 0, radius * 0.08, 0, 0, radius * 1.2);
-  shadow.addColorStop(0, "rgba(54, 29, 78, 0.32)");
-  shadow.addColorStop(0.6, "rgba(54, 29, 78, 0.16)");
-  shadow.addColorStop(1, "rgba(54, 29, 78, 0)");
-  slimeContext.fillStyle = shadow;
-  slimeContext.beginPath();
-  slimeContext.ellipse(0, 0, radius * (1.08 + shadowStretch), radius * 0.43, 0, 0, Math.PI * 2);
-  slimeContext.fill();
-  slimeContext.restore();
-
   traceSlimeShape(slimeContext, centerX, centerY);
   const bodyGradient = slimeContext.createRadialGradient(
     centerX - radius * 0.36,
@@ -1870,19 +1852,6 @@ function drawNeedohCube() {
   const bulge = 3 + squish * 9;
   const palette = getNeedohPalette();
   slimeContext.clearRect(0, 0, width, height);
-
-  slimeContext.save();
-  slimeContext.translate(centerX, baseY + depth * 0.45);
-  slimeContext.scale(1 + squish * 0.2, 0.3 - squish * 0.06);
-  const shadow = slimeContext.createRadialGradient(0, 0, halfWidth * 0.1, 0, 0, halfWidth * 1.55);
-  shadow.addColorStop(0, "rgba(54, 39, 43, 0.27)");
-  shadow.addColorStop(0.6, "rgba(54, 39, 43, 0.15)");
-  shadow.addColorStop(1, "rgba(54, 39, 43, 0)");
-  slimeContext.fillStyle = shadow;
-  slimeContext.beginPath();
-  slimeContext.ellipse(0, 0, halfWidth * 1.45, depth * 0.65, 0, 0, Math.PI * 2);
-  slimeContext.fill();
-  slimeContext.restore();
 
   slimeContext.save();
   slimeContext.translate(centerX, baseY);
@@ -2274,19 +2243,6 @@ function drawWaxCuboid(now = performance.now()) {
   const scaleX = 1 + waxCrackState.squish * 0.05;
   const scaleY = 1 - waxCrackState.squish * 0.08;
   slimeContext.clearRect(0, 0, width, height);
-
-  slimeContext.save();
-  slimeContext.translate(centerX, baseY + depth * 0.45);
-  slimeContext.scale(1 + waxCrackState.squish * 0.04, 0.3);
-  const shadow = slimeContext.createRadialGradient(0, 0, halfWidth * 0.08, 0, 0, halfWidth * 1.65);
-  shadow.addColorStop(0, "rgba(64, 46, 20, 0.28)");
-  shadow.addColorStop(0.58, "rgba(64, 46, 20, 0.15)");
-  shadow.addColorStop(1, "rgba(64, 46, 20, 0)");
-  slimeContext.fillStyle = shadow;
-  slimeContext.beginPath();
-  slimeContext.ellipse(0, 0, halfWidth * 1.52, depth * 0.66, 0, 0, Math.PI * 2);
-  slimeContext.fill();
-  slimeContext.restore();
 
   slimeContext.save();
   slimeContext.translate(centerX, baseY);
