@@ -1788,7 +1788,7 @@ function getNeedohGeometry() {
   };
 }
 
-function traceNeedohFace(context, points, bulge) {
+function traceNeedohFace(context, points, bulge, sharpPoint) {
   const center = points.reduce(
     (sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }),
     { x: 0, y: 0 },
@@ -1805,15 +1805,16 @@ function traceNeedohFace(context, points, bulge) {
     const next = points[(index + 1) % points.length];
     const previousLength = Math.hypot(previous.x - point.x, previous.y - point.y) || 1;
     const nextLength = Math.hypot(next.x - point.x, next.y - point.y) || 1;
+    const pointCornerSize = point === sharpPoint ? 0 : cornerSize;
     return {
       point,
       start: {
-        x: point.x + ((previous.x - point.x) / previousLength) * cornerSize,
-        y: point.y + ((previous.y - point.y) / previousLength) * cornerSize,
+        x: point.x + ((previous.x - point.x) / previousLength) * pointCornerSize,
+        y: point.y + ((previous.y - point.y) / previousLength) * pointCornerSize,
       },
       end: {
-        x: point.x + ((next.x - point.x) / nextLength) * cornerSize,
-        y: point.y + ((next.y - point.y) / nextLength) * cornerSize,
+        x: point.x + ((next.x - point.x) / nextLength) * pointCornerSize,
+        y: point.y + ((next.y - point.y) / nextLength) * pointCornerSize,
       },
     };
   });
@@ -1858,7 +1859,7 @@ function drawNeedohCube() {
   slimeContext.scale(scaleX, scaleY);
   const { top, right, front, left, bottomRight, bottomFront, bottomLeft } = points;
 
-  traceNeedohFace(slimeContext, [front, right, bottomRight, bottomFront], bulge);
+  traceNeedohFace(slimeContext, [front, right, bottomRight, bottomFront], bulge, front);
   const sideGradient = slimeContext.createLinearGradient(0, -cubeHeight, halfWidth, depth);
   sideGradient.addColorStop(0, palette.front);
   sideGradient.addColorStop(0.52, palette.side);
@@ -1866,7 +1867,7 @@ function drawNeedohCube() {
   slimeContext.fillStyle = sideGradient;
   slimeContext.fill();
 
-  traceNeedohFace(slimeContext, [left, front, bottomFront, bottomLeft], bulge);
+  traceNeedohFace(slimeContext, [left, front, bottomFront, bottomLeft], bulge, front);
   const frontGradient = slimeContext.createLinearGradient(-halfWidth, -cubeHeight, 0, depth);
   frontGradient.addColorStop(0, palette.top);
   frontGradient.addColorStop(0.2, palette.front);
@@ -1875,7 +1876,7 @@ function drawNeedohCube() {
   slimeContext.fillStyle = frontGradient;
   slimeContext.fill();
 
-  traceNeedohFace(slimeContext, [top, right, front, left], bulge * 0.72);
+  traceNeedohFace(slimeContext, [top, right, front, left], bulge * 0.72, front);
   const topGradient = slimeContext.createLinearGradient(-halfWidth, -cubeHeight - depth, halfWidth * 0.7, -cubeHeight + depth);
   topGradient.addColorStop(0, "#FFFFFF");
   topGradient.addColorStop(0.35, palette.top);
@@ -1884,7 +1885,7 @@ function drawNeedohCube() {
   slimeContext.fill();
 
   slimeContext.save();
-  traceNeedohFace(slimeContext, [top, right, front, left], bulge * 0.72);
+  traceNeedohFace(slimeContext, [top, right, front, left], bulge * 0.72, front);
   slimeContext.clip();
   const topSheen = slimeContext.createRadialGradient(
     -halfWidth * 0.38,
@@ -1898,28 +1899,13 @@ function drawNeedohCube() {
   topSheen.addColorStop(1, "rgba(255, 255, 255, 0)");
   slimeContext.fillStyle = topSheen;
   slimeContext.fillRect(-halfWidth * 1.5, -cubeHeight - depth * 1.5, halfWidth * 3, depth * 3);
-  slimeContext.beginPath();
-  slimeContext.moveTo(-halfWidth * 0.64, -cubeHeight - depth * 0.77);
-  slimeContext.quadraticCurveTo(-halfWidth * 0.52, -cubeHeight - depth * 1.03, -halfWidth * 0.08, -cubeHeight - depth * 0.82);
-  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.94)";
-  slimeContext.lineWidth = Math.max(2, halfWidth * 0.045);
-  slimeContext.lineCap = "round";
-  slimeContext.stroke();
   slimeContext.restore();
-
-  slimeContext.beginPath();
-  slimeContext.moveTo(-halfWidth * 0.72, -cubeHeight * 0.73);
-  slimeContext.quadraticCurveTo(-halfWidth * 0.46, -cubeHeight * 0.88, -halfWidth * 0.18, -cubeHeight * 0.78);
-  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  slimeContext.lineWidth = Math.max(2, halfWidth * 0.035);
-  slimeContext.lineCap = "round";
-  slimeContext.stroke();
 
   slimeContext.strokeStyle = `${palette.edge}88`;
   slimeContext.lineWidth = 1.5;
   [ [front, right, bottomRight, bottomFront], [left, front, bottomFront, bottomLeft], [top, right, front, left] ]
     .forEach((face) => {
-      traceNeedohFace(slimeContext, face, bulge * 0.72);
+      traceNeedohFace(slimeContext, face, bulge * 0.72, front);
       slimeContext.stroke();
     });
   slimeContext.restore();
