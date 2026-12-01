@@ -2146,7 +2146,7 @@ function getWaxGeometry() {
   };
 }
 
-function traceWaxFace(context, points, bulge = 0) {
+function traceWaxFace(context, points, bulge = 0, sharpPoint) {
   const center = points.reduce(
     (sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }),
     { x: 0, y: 0 },
@@ -2163,15 +2163,16 @@ function traceWaxFace(context, points, bulge = 0) {
     const next = points[(index + 1) % points.length];
     const previousLength = Math.hypot(previous.x - point.x, previous.y - point.y) || 1;
     const nextLength = Math.hypot(next.x - point.x, next.y - point.y) || 1;
+    const pointCornerSize = point === sharpPoint ? 0 : cornerSize;
     return {
       point,
       start: {
-        x: point.x + ((previous.x - point.x) / previousLength) * cornerSize,
-        y: point.y + ((previous.y - point.y) / previousLength) * cornerSize,
+        x: point.x + ((previous.x - point.x) / previousLength) * pointCornerSize,
+        y: point.y + ((previous.y - point.y) / previousLength) * pointCornerSize,
       },
       end: {
-        x: point.x + ((next.x - point.x) / nextLength) * cornerSize,
-        y: point.y + ((next.y - point.y) / nextLength) * cornerSize,
+        x: point.x + ((next.x - point.x) / nextLength) * pointCornerSize,
+        y: point.y + ((next.y - point.y) / nextLength) * pointCornerSize,
       },
     };
   });
@@ -2235,7 +2236,7 @@ function drawWaxCuboid(now = performance.now()) {
   slimeContext.scale(scaleX, scaleY);
   const { top, right, front, left, bottomRight, bottomFront, bottomLeft } = points;
 
-  traceWaxFace(slimeContext, [front, right, bottomRight, bottomFront], 5);
+  traceWaxFace(slimeContext, [front, right, bottomRight, bottomFront], 5, front);
   const sideGradient = slimeContext.createLinearGradient(0, -cuboidHeight, halfWidth, depth);
   sideGradient.addColorStop(0, palette.front);
   sideGradient.addColorStop(0.5, palette.side);
@@ -2243,7 +2244,7 @@ function drawWaxCuboid(now = performance.now()) {
   slimeContext.fillStyle = sideGradient;
   slimeContext.fill();
 
-  traceWaxFace(slimeContext, [left, front, bottomFront, bottomLeft], 5);
+  traceWaxFace(slimeContext, [left, front, bottomFront, bottomLeft], 5, front);
   const frontGradient = slimeContext.createLinearGradient(-halfWidth, -cuboidHeight, 0, depth);
   frontGradient.addColorStop(0, palette.front);
   frontGradient.addColorStop(0.72, palette.front);
@@ -2251,7 +2252,7 @@ function drawWaxCuboid(now = performance.now()) {
   slimeContext.fillStyle = frontGradient;
   slimeContext.fill();
 
-  traceWaxFace(slimeContext, [top, right, front, left], 4);
+  traceWaxFace(slimeContext, [top, right, front, left], 4, front);
   const topGradient = slimeContext.createLinearGradient(-halfWidth, -cuboidHeight - depth, halfWidth, -cuboidHeight + depth);
   topGradient.addColorStop(0, "#FFFDF1");
   topGradient.addColorStop(0.44, palette.top);
@@ -2260,7 +2261,7 @@ function drawWaxCuboid(now = performance.now()) {
   slimeContext.fill();
 
   slimeContext.save();
-  traceWaxFace(slimeContext, [top, right, front, left], 4);
+  traceWaxFace(slimeContext, [top, right, front, left], 4, front);
   slimeContext.clip();
   const sheen = slimeContext.createRadialGradient(
     -halfWidth * 0.36,
@@ -2274,20 +2275,13 @@ function drawWaxCuboid(now = performance.now()) {
   sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
   slimeContext.fillStyle = sheen;
   slimeContext.fillRect(-halfWidth * 1.5, -cuboidHeight - depth * 1.5, halfWidth * 3, depth * 3);
-  slimeContext.beginPath();
-  slimeContext.moveTo(-halfWidth * 0.67, -cuboidHeight - depth * 0.75);
-  slimeContext.quadraticCurveTo(-halfWidth * 0.44, -cuboidHeight - depth * 1.04, -halfWidth * 0.1, -cuboidHeight - depth * 0.82);
-  slimeContext.strokeStyle = "rgba(255, 255, 255, 0.95)";
-  slimeContext.lineWidth = Math.max(2, barWidth * 0.016);
-  slimeContext.lineCap = "round";
-  slimeContext.stroke();
   slimeContext.restore();
 
   const outline = [ [front, right, bottomRight, bottomFront], [left, front, bottomFront, bottomLeft], [top, right, front, left] ];
   slimeContext.strokeStyle = `${palette.edge}70`;
   slimeContext.lineWidth = 1.5;
   outline.forEach((face) => {
-    traceWaxFace(slimeContext, face, 4);
+    traceWaxFace(slimeContext, face, 4, front);
     slimeContext.stroke();
   });
 
