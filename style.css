@@ -9750,6 +9750,12 @@ p {
   backdrop-filter: blur(10px);
 }
 
+[data-theme="dark-academia"] #workspace-shell .asmr-canvas-instruction {
+  border-color: #DED8D4;
+  background: #FFFCFA;
+  color: #4A3430;
+}
+
 .asmr-break-timer {
   position: absolute;
   z-index: 2;
