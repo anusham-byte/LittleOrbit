@@ -511,6 +511,42 @@ const accountSubjectOptions = {
   creative: ["Visual Arts", "Dance", "Drama", "Music"],
   electives: ["Psychology", "Entrepreneurship", "Creative Media"],
 };
+
+function normalizeSubjectsForGrade(subjects, grade) {
+  const isSenior = grade === "MYP 4" || grade === "MYP 5";
+  const eligibleSubjects = new Set(isSenior
+    ? [
+      "Math", "English", "Chemistry", "Physics", "Biology",
+      "Integrated Humanities", "History", "Design", ...accountSubjectOptions.creative,
+      "PHE", ...accountSubjectOptions.language, ...accountSubjectOptions.electives,
+      ...(grade === "MYP 5" ? ["Personal Project"] : []),
+    ]
+    : [
+      ...accountSubjectOptions.core, "Individuals & Societies",
+      ...accountSubjectOptions.language, ...accountSubjectOptions.creative,
+    ]);
+  const normalizedSubjects = [...new Set(Array.isArray(subjects) ? subjects : [])]
+    .filter((subject) => eligibleSubjects.has(subject));
+  if (isSenior) {
+    const selectedIndividualsSubject = normalizedSubjects.find((subject) =>
+      subject === "Integrated Humanities" || subject === "History",
+    );
+    if (selectedIndividualsSubject) {
+      const otherIndividualsSubject = selectedIndividualsSubject === "Integrated Humanities" ? "History" : "Integrated Humanities";
+      const otherIndex = normalizedSubjects.indexOf(otherIndividualsSubject);
+      if (otherIndex !== -1) normalizedSubjects.splice(otherIndex, 1);
+    }
+  }
+  const requiredSubjects = grade === "MYP 5"
+    ? ["Personal Project"]
+    : grade === "MYP 1" || grade === "MYP 2" || grade === "MYP 3"
+      ? ["Individuals & Societies"]
+      : [];
+  requiredSubjects.forEach((subject) => {
+    if (!normalizedSubjects.includes(subject)) normalizedSubjects.push(subject);
+  });
+  return normalizedSubjects;
+}
 let workspaceSettingsReturnFocus = null;
 let workspaceMainWasInert = false;
 const emotionChartSegments = document.querySelector("#emotion-chart-segments");
@@ -795,21 +831,23 @@ function accountEditorActions(action) {
 function createAccountSubjectEditor() {
   const wrapper = document.createElement("div");
   wrapper.className = "account-subject-editor";
-  const subjectGroups = activeUser.grade === "MYP 4" || activeUser.grade === "MYP 5"
+  const isSenior = activeUser.grade === "MYP 4" || activeUser.grade === "MYP 5";
+  const subjectGroups = isSenior
     ? [
-      ["Core", ["Math", "English"]],
-      ["Sciences", accountSubjectOptions.sciences],
-      ["E-Portfolio", ["Design", ...accountSubjectOptions.creative, "PHE"].filter((subject, index, list) => list.indexOf(subject) === index)],
-      ["Language Acquisition", accountSubjectOptions.language],
-      ["Electives", accountSubjectOptions.electives],
+      { title: "Core", options: ["Math", "English", ...(activeUser.grade === "MYP 5" ? ["Personal Project"] : [])] },
+      { title: "Sciences", options: accountSubjectOptions.sciences },
+      { title: "Individuals & Societies", options: ["Integrated Humanities", "History"], singleChoice: true },
+      { title: "E-Portfolio", options: ["Design", ...accountSubjectOptions.creative, "PHE"].filter((subject, index, list) => list.indexOf(subject) === index) },
+      { title: "Language Acquisition", options: accountSubjectOptions.language },
+      { title: "Electives", options: accountSubjectOptions.electives },
     ]
     : [
-      ["Core", accountSubjectOptions.core],
-      ["Language Acquisition", accountSubjectOptions.language],
-      ["Arts", accountSubjectOptions.creative],
+      { title: "Core", options: [...accountSubjectOptions.core, "Individuals & Societies"] },
+      { title: "Language Acquisition", options: accountSubjectOptions.language },
+      { title: "Arts", options: accountSubjectOptions.creative },
     ];
   const selected = new Set(Array.isArray(activeUser.subjects) ? activeUser.subjects : []);
-  subjectGroups.forEach(([title, options]) => {
+  subjectGroups.forEach(({ title, options, singleChoice = false }) => {
     const group = document.createElement("fieldset");
     const legend = document.createElement("legend");
     legend.textContent = title;
@@ -818,13 +856,16 @@ function createAccountSubjectEditor() {
     options.forEach((subject) => {
       const label = document.createElement("label");
       label.className = "account-subject-option";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.value = subject;
-      checkbox.checked = selected.has(subject);
+      const input = document.createElement("input");
+      input.type = singleChoice ? "radio" : "checkbox";
+      input.name = singleChoice ? `account-subject-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : `account-subject-${subject.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      input.value = subject;
+      input.checked = selected.has(subject);
+      input.required = (activeUser.grade === "MYP 5" && subject === "Personal Project")
+        || (!isSenior && subject === "Individuals & Societies");
       const text = document.createElement("span");
       text.textContent = subject;
-      label.append(checkbox, text);
+      label.append(input, text);
       grid.append(label);
     });
     group.append(legend, grid);
@@ -942,8 +983,21 @@ function saveAccountEditor(action) {
     if (!saveActiveUser()) return;
   } else if (action === "grade") {
     activeUser.grade = editor.querySelector("select").value;
+    activeUser.subjects = normalizeSubjectsForGrade(activeUser.subjects, activeUser.grade);
     if (!saveActiveUser()) return;
+    renderTaskSubjectOptions();
+    if (plannerSubjectSelect) {
+      const subjects = Array.isArray(activeUser.subjects) ? activeUser.subjects : [];
+      plannerSubjectSelect.replaceChildren(new Option("All Subjects", "all"));
+      subjects.forEach((subject) => plannerSubjectSelect.append(new Option(subject, subject)));
+    }
+    renderPlannerTasks();
   } else if (action === "subjects") {
+    const invalidRequiredInput = editor.querySelector("input[required]:not(:checked)");
+    if (invalidRequiredInput) {
+      invalidRequiredInput.reportValidity();
+      return;
+    }
     const subjects = [...editor.querySelectorAll("input:checked")].map((input) => input.value);
     if (!subjects.length) {
       window.alert("Choose at least one subject.");
@@ -1102,6 +1156,16 @@ function enterWorkspace(user, { startAtHome = false } = {}) {
     marketingTheme = document.documentElement.dataset.theme || "mint-chocolate";
   }
   activeUser = user;
+  const normalizedSubjects = normalizeSubjectsForGrade(user.subjects, user.grade);
+  if (JSON.stringify(user.subjects || []) !== JSON.stringify(normalizedSubjects)) {
+    user.subjects = normalizedSubjects;
+    try {
+      localStorage.setItem(accountStorageKey(user.username), JSON.stringify(user));
+      upsertRegisteredAccount(user);
+    } catch (error) {
+      console.error("Unable to update required Little Orbit subjects for this grade.", error);
+    }
+  }
   const workspaceTheme = ["dark-academia", "tulip-pastel", "retro-fun"].includes(user.theme)
     ? user.theme
     : user.theme === "mint-chocolate"
@@ -6255,7 +6319,9 @@ function renderSubjects() {
   if (renderedSubjectsGrade === signupGrade.value && subjectsContainer.childElementCount > 0) return;
   subjectsContainer.replaceChildren();
   const isSenior = signupGrade.value === "MYP 4" || signupGrade.value === "MYP 5";
-  const requiredCourses = isSenior ? ["Math", "English"] : ["Math", "English", "Sciences", "Design", "PHE"];
+  const requiredCourses = isSenior
+    ? ["Math", "English", ...(signupGrade.value === "MYP 5" ? ["Personal Project"] : [])]
+    : ["Math", "English", "Sciences", "Design", "PHE", "Individuals & Societies"];
   requiredCourses.forEach((subject) => createSubjectCheckbox(subject, { required: true }));
 
   if (isSenior) {
@@ -6263,6 +6329,7 @@ function renderSubjects() {
       multiple: true, required: true,
       hint: "Choose one or more.",
     });
+    createSubjectGroup("Individuals & Societies", ["Integrated Humanities", "History"]);
     createSubjectGroup("E-Portfolio", ["Design", "Visual Arts", "Dance", "Drama", "Music", "PHE"], {
       required: true,
     });
